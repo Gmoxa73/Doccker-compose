@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: django
+      POSTGRES_PASSWORD: django_pass
+      POSTGRES_DB: django_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend
+    depends_on:
+      - postgres
+    environment:
+      # Передайте реальные значения через env-файл или переменные окружения
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: django_db
+      DATABASE_USER: django
+      DATABASE_PASSWORD: django_pass
+      # Указываем настройки Django
+      DJANGO_SETTINGS_MODULE: dd.settings
+      # Обязательно задайте секретный ключ
+      DJANGO_SECRET_KEY: ${django-insecure-jpnj+3@r!_9%folhdclmu!z^=@!r&@n^3k*xx*y6e9&_kmb_^1:?Need to set DJANGO_SECRET_KEY}
+      # Можно включить debug/hosts при необходимости
+      # DEBUG: "1"  # если нужно временно включить дебаг
+      ALLOWED_HOSTS: "*"
+    ports:
+      - "8000:8000"  # Gunicorn внутри контейнера слушает 0.0.0.0:8000
+    networks:
+      - app-network
+    restart: unless-stopped
+    # При необходимости раскомментируйте монтирование исходников
+    volumes:
+      - ./backend:/app          # локальный код → /app в контейнере
+      - static_volume:/app/static  # статические файлы из тома
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: nginx
+    depends_on:
+      - backend
+    ports:
+      - "8008:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/sites:/etc/nginx/conf.d:ro
+      - static_volume:/app/static
+    networks:
+      - app-network
+    restart: unless-stopped
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  static_volume:
